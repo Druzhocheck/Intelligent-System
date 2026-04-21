@@ -5,10 +5,10 @@ import os
 from datetime import datetime
 from transformers import AutoTokenizer, AutoModelForCausalLM
 from langchain_community.vectorstores import FAISS
-from NLP.config import Config
-from NLP.data_loader import RAGDocumentLoader
-from NLP.model_manager import ModelRepository
-from NLP.yappi_validator import YappiValidator
+from llm.config import Config
+from llm.data_loader import RAGDocumentLoader
+from llm.model_manager import ModelRepository
+from llm.yappi_validator import YappiValidator
 
 # Настройка логирования
 log_dir = os.path.join(os.path.dirname(__file__), 'logs')

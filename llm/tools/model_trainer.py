@@ -20,9 +20,9 @@ project_root = Path(__file__).resolve().parents[2]
 if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
-from NLP.config import Config
-from NLP.data_loader import LocalDatasetLoader, RAGDocumentLoader
-from NLP.model_manager import LlamaModelLoader, ModelSaver, ModelRepository
+from llm.config import Config
+from llm.data_loader import LocalDatasetLoader, RAGDocumentLoader
+from llm.model_manager import LlamaModelLoader, ModelSaver, ModelRepository
 
 # Оптимизация памяти GPU
 os.environ['PYTORCH_CUDA_ALLOC_CONF'] = 'expandable_segments:True'

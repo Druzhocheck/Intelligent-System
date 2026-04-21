@@ -10,10 +10,10 @@ dist/
 build/
 
 # Local runtime data
-NLP/.hf_cache/
-NLP/models/
-NLP/uploads/
-NLP/logs/*.log
+llm/.hf_cache/
+llm/models/
+llm/uploads/
+llm/logs/*.log
 
 # IDE and OS
 .vscode/

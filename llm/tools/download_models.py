@@ -11,11 +11,11 @@ import os
 import sys
 from pathlib import Path
 
-# Добавляем корень проекта в путь для импорта NLP
+# Добавляем корень проекта в путь для импорта llm
 project_root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(project_root))
 
-from NLP.config import Config
+from llm.config import Config
 
 def load_tokenizer_compat(model_name_or_path, **kwargs):
     """Грузит токенизатор с совместимостью для разных версий transformers."""

@@ -49,7 +49,7 @@ class MMT3500Translator(BaseTranslator):
                         parts = coords_str.split(',')
                         if len(parts) == 2:
                             lat_str, lon_str = parts[0].strip(), parts[1].strip()
-                            from Yappi.modules.trajectories import GeoCoordinateConverter
+                            from urpl.modules.trajectories import GeoCoordinateConverter
                             try:
                                 lon, lat = GeoCoordinateConverter.convert_coordinates(lat_str, lon_str)
                                 tasks.append(self.movement(value.get("высота"), value.get("скорость"), lon, lat))
@@ -62,7 +62,7 @@ class MMT3500Translator(BaseTranslator):
                         parts = coords_str.split(',')
                         if len(parts) == 2:
                             lat_str, lon_str = parts[0].strip(), parts[1].strip()
-                            from Yappi.modules.trajectories import GeoCoordinateConverter
+                            from urpl.modules.trajectories import GeoCoordinateConverter
                             try:
                                 lon, lat = GeoCoordinateConverter.convert_coordinates(lat_str, lon_str)
                                 tasks.append(self.hovering(value.get("высота"), value.get("время"), lon, lat))

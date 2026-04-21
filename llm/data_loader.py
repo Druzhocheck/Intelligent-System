@@ -11,7 +11,7 @@ from langchain_community.document_loaders import DirectoryLoader, TextLoader
 from langchain_text_splitters import CharacterTextSplitter
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_community.vectorstores import FAISS
-from NLP.config import Config
+from llm.config import Config
 
 
 class DataProcessor(ABC):

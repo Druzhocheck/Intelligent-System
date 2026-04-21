@@ -12,7 +12,7 @@ from transformers import (
     BitsAndBytesConfig,
 )
 from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
-from NLP.config import Config
+from llm.config import Config
 
 
 class ModelLoader(ABC):

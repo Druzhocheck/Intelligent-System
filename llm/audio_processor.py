@@ -8,7 +8,7 @@ import logging
 import tempfile
 import warnings
 import torch
-from NLP.config import Config
+from llm.config import Config
 
 # Подавляем предупреждения librosa и других библиотек
 warnings.filterwarnings('ignore')

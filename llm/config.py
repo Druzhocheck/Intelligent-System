@@ -3,7 +3,7 @@
 """
 # ВАЖНО: Загружаем переменные окружения в первую очередь
 try:
-    from NLP import env_init
+    from llm import env_init
 except ImportError:
     import env_init
 

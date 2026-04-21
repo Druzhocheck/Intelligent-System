@@ -9,7 +9,7 @@ import json
 from datetime import datetime
 import gc
 
-# Ensure parent workspace is on path to import NLP package
+# Ensure parent workspace is on path to import llm package
 ROOT = os.path.dirname(os.path.dirname(__file__))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
@@ -32,13 +32,13 @@ else:
 
 TEMPLATES_DIR = _first_existing_path(
     os.path.join(BUNDLE_ROOT, 'templates'),
-    os.path.join(BUNDLE_ROOT, 'project', 'templates'),
+    os.path.join(BUNDLE_ROOT, 'frontend', 'templates'),
     os.path.join(APP_ROOT, 'templates')
 )
 
 STATIC_DIR = _first_existing_path(
     os.path.join(BUNDLE_ROOT, 'static'),
-    os.path.join(BUNDLE_ROOT, 'project', 'static'),
+    os.path.join(BUNDLE_ROOT, 'frontend', 'static'),
     os.path.join(APP_ROOT, 'static')
 )
 
@@ -119,8 +119,8 @@ def find_default_training_dataset():
         'training_dataset.json',
     ]
     candidate_dirs = [
-        os.path.join(ROOT, 'NLP', 'tools'),
-        os.path.join(ROOT, 'NLP'),
+        os.path.join(ROOT, 'llm', 'tools'),
+        os.path.join(ROOT, 'llm'),
         ROOT,
     ]
 
@@ -151,7 +151,7 @@ def _save_uploaded_training_dataset(file_storage):
     if not filename.lower().endswith('.json'):
         raise ValueError('Для дообучения поддерживаются только JSON-файлы')
 
-    upload_dir = os.path.join(ROOT, 'NLP', 'uploads')
+    upload_dir = os.path.join(ROOT, 'llm', 'uploads')
     os.makedirs(upload_dir, exist_ok=True)
     stamped_name = f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{filename}"
     target_path = os.path.join(upload_dir, stamped_name)
@@ -163,7 +163,7 @@ def reload_inference_after_training():
     global inference, init_error
 
     print('[TRAINING] Переинициализация модели после дообучения...')
-    from NLP.model_inference import ModelInference
+    from llm.model_inference import ModelInference
 
     new_inference = ModelInference()
     new_inference.initialize()
@@ -215,7 +215,7 @@ def run_training_background(dataset_path, dataset_name, auto_selected):
         )
 
         print(f'[TRAINING] Старт дообучения. Датасет: {dataset_path}')
-        from NLP.tools.model_trainer import TrainingPipeline
+        from llm.tools.model_trainer import TrainingPipeline
 
         _set_training_state(
             status='training',
@@ -290,7 +290,7 @@ def init_model_background():
     global inference, initializing, init_error
     try:
         print('[INFO] Начинается инициализация модели...')
-        from NLP.model_inference import ModelInference
+        from llm.model_inference import ModelInference
         m = ModelInference()
         m.initialize()
         with inference_lock:
@@ -311,7 +311,7 @@ def init_audio_processor_background():
         print('[INFO] Начинается инициализация обработчика аудио (Whisper)...')
         print('[INFO] Загрузка модели (может занять 1-3 минуты при первом запуске)...')
         
-        from NLP.audio_processor import get_audio_processor
+        from llm.audio_processor import get_audio_processor
         processor = get_audio_processor(model_size='base', language='ru')
         
         with audio_lock:
@@ -579,7 +579,7 @@ def api_recognize_audio():
         with audio_lock:
             if audio_processor is None:
                 try:
-                    from NLP.audio_processor import get_audio_processor
+                    from llm.audio_processor import get_audio_processor
                     print('[API] Загрузка модели Whisper (может занять 1-2 минуты)...')
                     processor = get_audio_processor(model_size='base', language='ru')
                     audio_processor = processor
@@ -751,12 +751,12 @@ def api_translate():
         print(f'[TRANSLATE] Размер кода: {len(code)} символов')
         
         # Импортируем модули Yappi
-        from Yappi.modules.parser import Parser
-        from Yappi.modules.analyzator import Analyzator
-        from Yappi.modules.processing import ParametersValidator
-        from Yappi.modules.translators import Translator
-        from Yappi.modules.trajectories import Figure, LineObservation
-        from Yappi.modules.extended_commands import ExtendedCommandsExpander
+        from urpl.modules.parser import Parser
+        from urpl.modules.analyzator import Analyzator
+        from urpl.modules.processing import ParametersValidator
+        from urpl.modules.translators import Translator
+        from urpl.modules.trajectories import Figure, LineObservation
+        from urpl.modules.extended_commands import ExtendedCommandsExpander
         
         # Создаем временный файл с кодом
         with tempfile.NamedTemporaryFile(mode='w', suffix='.yappi', delete=False, encoding='utf-8') as f:
@@ -787,7 +787,7 @@ def api_translate():
             
             # Валидируем параметры
             print('[TRANSLATE] Валидация параметров')
-            yappi_dir = os.path.join(ROOT, 'Yappi')
+            yappi_dir = os.path.join(ROOT, 'urpl')
             params_file = os.path.join(yappi_dir, 'metadata', 'parameters.json')
             
             if not os.path.exists(params_file):
@@ -820,7 +820,7 @@ def api_translate():
                     }), 200
             
             # Расширяем команды (если подключена библиотека)
-            expander = ExtendedCommandsExpander(os.path.join(ROOT, 'Yappi', 'library'))
+            expander = ExtendedCommandsExpander(os.path.join(ROOT, 'urpl', 'library'))
             if expander.library.commands:
                 validation_result = expander.expand_commands(validation_result)
 

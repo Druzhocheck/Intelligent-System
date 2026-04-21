@@ -43,7 +43,7 @@ def check_cuda():
 
 def check_model_files():
     """Проверяет наличие модели"""
-    model_dir = os.path.join(os.path.dirname(__file__), 'NLP', 'models', 'rullama')
+    model_dir = os.path.join(os.path.dirname(__file__), 'llm', 'models', 'rullama')
     
     if os.path.exists(model_dir):
         files = os.listdir(model_dir)
@@ -59,7 +59,7 @@ def check_model_files():
 
 def check_rag_files():
     """Проверяет наличие RAG документов"""
-    rag_dir = os.path.join(os.path.dirname(__file__), 'NLP', 'rags')
+    rag_dir = os.path.join(os.path.dirname(__file__), 'llm', 'rags')
     
     if os.path.exists(rag_dir):
         txt_files = [f for f in os.listdir(rag_dir) if f.endswith('.txt')]
@@ -106,7 +106,7 @@ def main():
     print("="*70)
     print()
     
-    server_path = os.path.join(os.path.dirname(__file__), 'project', 'server.py')
+    server_path = os.path.join(os.path.dirname(__file__), 'frontend', 'server.py')
     
     try:
         subprocess.run([sys.executable, server_path], check=True)
