@@ -1,0 +1,80 @@
+# ============================================================================
+# REQUIREMENTS FOR YAPPI CODE GENERATION SYSTEM
+# Install with: pip install -r requirements.txt
+# ============================================================================
+
+# ============================================================================
+# WEB SERVER
+# ============================================================================
+Flask==3.0.0
+flask-cors==4.0.0
+Werkzeug==3.0.1
+
+# ============================================================================
+# TRANSFORMERS AND MODEL MANAGEMENT
+# ============================================================================
+transformers>=4.57.0
+peft>=0.18.0
+huggingface-hub>=0.36.0
+accelerate>=1.12.0
+safetensors>=0.7.0
+sentencepiece==0.2.1
+
+# ============================================================================
+# QUANTIZATION (for memory optimization)
+# ============================================================================
+bitsandbytes>=0.49.0
+
+# ============================================================================
+# DATA PROCESSING
+# ============================================================================
+datasets>=2.14.0
+numpy>=2.2.0
+pandas>=2.2.3
+
+# ============================================================================
+# RAG AND VECTOR SEARCH
+# ============================================================================
+langchain==0.3.27
+langchain-community==0.3.31
+langchain-huggingface==0.3.1
+langchain-text-splitters==0.3.11
+sentence-transformers>=2.7.0
+faiss-cpu>=1.13.2
+
+# ============================================================================
+# UTILITIES
+# ============================================================================
+typing-extensions>=4.10.0
+
+# ============================================================================
+# SPEECH RECOGNITION (OFFLINE)
+# ============================================================================
+openai-whisper
+librosa>=0.10.0
+soundfile>=0.12.1
+
+# ============================================================================
+# OPTIONAL DEVELOPMENT TOOLS
+# ============================================================================
+# pytest>=7.0.0
+# black>=23.0.0
+# flake8>=6.0.0
+# isort>=5.0.0
+
+# ============================================================================
+# INSTALLATION NOTES:
+# ============================================================================
+# 1. For CPU-only installation:
+#    pip install -r requirements.txt
+#
+# 2. For GPU installation (CUDA 11.8):
+#    pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
+#    pip install -r requirements.txt
+#
+# 3. For GPU installation (CUDA 12.1):
+#    pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121
+#    pip install -r requirements.txt
+#
+# 4. Check CUDA availability:
+#    python -c "import torch; print(f'CUDA available: {torch.cuda.is_available()}')"

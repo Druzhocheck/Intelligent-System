@@ -1,0 +1,22 @@
+.venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Build artifacts
+dist/
+build/
+
+# Local runtime data
+NLP/.hf_cache/
+NLP/models/
+NLP/uploads/
+NLP/logs/*.log
+
+# IDE and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

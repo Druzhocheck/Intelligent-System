@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Генератор миссий</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css" />
+    <link rel="stylesheet" href="/static/styles/main.css">
+    <link rel="stylesheet" href="/static/styles/components.css">
+    <link rel="stylesheet" href="/static/styles/responsive.css">
+</head>
+<body>
+    <!-- Верхняя панель управления -->
+    <header class="header">
+        <div class="header-content">
+            <div class="header-left">
+                <h1 class="app-title">ИПМТ ДВО РАН</h1>
+            </div>
+            <div class="header-right">
+                <button class="header-btn primary" id="loadBtn">
+                    <span class="btn-icon">📁</span>
+                    Загрузить
+                </button>
+                <button class="header-btn training-btn" id="trainingBtn" title="Дообучить модель">
+                    <span class="btn-icon">🧠</span>
+                    <span id="trainingBtnLabel">Дообучение</span>
+                </button>
+                <button class="header-btn" id="helpBtn" title="Справка">
+                    <span class="btn-icon">❓</span>
+                </button>
+                <button class="header-btn" id="settingsBtn" title="Настройки">
+                    <span class="btn-icon">⚙️</span>
+                </button>
+                <button class="header-btn" id="exportBtn" title="Экспорт">
+                    <span class="btn-icon">💾</span>
+                </button>
+                <button class="header-btn theme-toggle" id="themeToggle" title="Переключить тему">
+                    <span class="btn-icon">🌙</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Основной контейнер -->
+    <div class="main-container">
+        <!-- Левая боковая панель -->
+        <aside class="sidebar">
+            <div class="sidebar-section">
+                <button class="dialog-btn" id="dialogBtn">
+                    <span class="btn-icon">💬</span>
+                    Диалог
+                </button>
+            </div>
+
+            <div class="sidebar-section">
+                <h3 class="section-title">История запросов</h3>
+                <div class="filter-group">
+                    <input type="radio" id="filterDay" name="historyFilter" value="day" checked>
+                    <label for="filterDay" class="filter-btn">День</label>
+                    
+                    <input type="radio" id="filterWeek" name="historyFilter" value="week">
+                    <label for="filterWeek" class="filter-btn">Неделя</label>
+                    
+                    <input type="radio" id="filterMonth" name="historyFilter" value="month">
+                    <label for="filterMonth" class="filter-btn">Месяц</label>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Основная рабочая область -->
+        <main class="main-content">
+            <div class="workspace">
+                <!-- Левая панель управления -->
+                <div class="control-panel">
+                    <div class="input-section">
+                        <label for="inputData">Код на языке программирования подводных исследований:</label>
+                        <textarea id="inputData" placeholder="Код на универсальном языке..."></textarea>
+                    </div>
+
+                    <div class="control-section">
+                        <select id="dataType" class="data-select">
+                            <option value="coordinates">ММТ-3500</option>
+                        </select>
+                        <button id="processBtn" class="process-btn">
+                            <span class="btn-icon">📡</span>
+                            Транслировать
+                        </button>
+                    </div>
+
+                    <div class="output-section">
+                        <label for="outputData">Код задания миссий:</label>
+                        <textarea id="outputData" readonly placeholder="Кода на языке аппарата..."></textarea>
+                    </div>
+                </div>
+
+                <!-- Правая панель карты -->
+                <div class="map-panel">
+                    <div class="map-header">
+                        <h4>Схема маршрута</h4>
+                        <button class="save-map-btn" id="saveMapBtn">Сохранить</button>
+                    </div>
+                    <div id="map" class="map-content">
+                    </div>
+                    <div class="coords-info" id="coords-info">
+                        <div>Координаты: <span id="coordinates">Наведите курс на карту</span></div>
+                        <div>Маркеры: <span id="markersCount">0</span></div>
+                        <div id="lastDistances" style="margin-top:6px;font-size:12px;color:#333">—</div>
+                        <div style="margin-top:6px;">
+                            <input type="text" class="coords-input" id="coords-input" placeholder="Введите координаты (широта, долгота)">
+                            <button class="add-marker-btn" id="add-marker-btn">Добавить маркер</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Таблица истории -->
+            <div class="history-table-container" id="historyTable">
+                <div class="table-header">
+                    <h3>История запросов</h3>
+                    <button class="close-btn" id="closeHistoryBtn">×</button>
+                </div>
+                <div class="table-wrapper">
+                    <table class="history-table">
+                        <thead>
+                            <tr>
+                                <th>Время</th>
+                                <th>Запрос</th>
+                                <th>Код на ЯППИ</th>
+                                <th>Код миссии</th>
+                            </tr>
+                        </thead>
+                        <tbody id="historyTableBody">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Диалоговое окно чата -->
+    <div class="chat-overlay" id="chatOverlay">
+        <div class="chat-window" id="chatWindow">
+            <div class="chat-header">
+                <h3>Системный диалог</h3>
+                <div class="chat-controls">
+                    <button class="mode-toggle-btn" id="audioModeToggle" title="Переключить между онлайн и офлайн распознаванием">
+                        <span class="mode-icon">🌐</span>
+                    </button>
+                    <button class="header-btn" id="clearHistoryChat" title="Очистить историю диалога">
+                        <span class="btn-icon">🗑️</span>
+                    </button>
+                    <button class="close-btn" id="closeChatBtn">×</button>
+                </div>
+            </div>
+            <div class="chat-body">
+                <div class="chat-messages" id="chatMessages">
+                    <div class="message system-message">
+                        <div class="message-avatar">🤖</div>
+                        <div class="message-content">
+                            <p>Добро пожаловать! Введите свой запрос.</p>
+                            <span class="message-time">Сейчас</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="chat-input-container">
+                    <button id="voiceChatBtn" class="voice-btn" title="Говорить (выберите русский язык в браузере)">
+                        <span class="voice-icon">🎤</span>
+                        <span>Говорить</span>
+                    </button>
+                    <div class="voice-status" id="voiceStatus"></div>
+                    <input type="text" id="chatInput" placeholder="Введите ваше сообщение...">
+                    <button id="sendChatBtn">Отправить</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Модальное окно справки -->
+    <div class="modal-overlay" id="helpModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Справка</h3>
+                <button class="close-btn" id="closeHelpBtn">×</button>
+            </div>
+            <div class="modal-body">
+                <h4>Как использовать приложение:</h4>
+                <ol>
+                    <li><strong>Загрузка данных:</strong> Нажмите кнопку "Загрузить" для импорта JSON/CSV файлов</li>
+                    <li><strong>Выбор типа:</strong> Выберите тип данных из выпадающего списка</li>
+                    <li><strong>Обработка:</strong> Нажмите "Транслировать" для обработки данных</li>
+                    <li><strong>История:</strong> Используйте фильтры для просмотра истории запросов</li>
+                    <li><strong>Диалог:</strong> Откройте чат для получения помощи</li>
+                </ol>
+                <h4>Поддерживаемые форматы:</h4>
+                <ul>
+                    <li>JSON - структурированные географические данные</li>
+                    <li>CSV - табличные данные с координатами</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- Модальное окно настроек -->
+    <div class="modal-overlay" id="settingsModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Настройки</h3>
+                <button class="close-btn" id="closeSettingsBtn">×</button>
+            </div>
+            <div class="modal-body">
+                <div class="setting-group">
+                    <label>
+                        <input type="checkbox" id="autoSave" checked>
+                        Автосохранение истории
+                    </label>
+                </div>
+                <div class="setting-group">
+                    <label>
+                        <input type="checkbox" id="showNotifications" checked>
+                        Показывать уведомления
+                    </label>
+                </div>
+                <div class="setting-group">
+                    <label for="maxHistoryItems">Максимум записей в истории:</label>
+                    <input type="number" id="maxHistoryItems" value="100" min="10" max="1000">
+                </div>
+                <div class="setting-group">
+                    <button id="clearHistoryBtn" class="danger-btn">Очистить историю</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Модальное окно дообучения -->
+    <div class="modal-overlay" id="trainingModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Дообучение модели</h3>
+                <button class="close-btn" id="closeTrainingBtn">×</button>
+            </div>
+            <div class="modal-body">
+                <div class="training-status-box" id="trainingStatusBox">
+                    Статус загружается...
+                </div>
+
+                <div class="training-progress-block">
+                    <div class="training-progress-meta">
+                        <span id="trainingProgressLabel">Ожидание запуска</span>
+                        <span id="trainingProgressPercent">0%</span>
+                    </div>
+                    <div class="training-progress-bar">
+                        <div class="training-progress-fill" id="trainingProgressFill"></div>
+                    </div>
+                    <div class="training-progress-details" id="trainingProgressDetails"></div>
+                </div>
+
+                <div class="training-option-group">
+                    <label class="training-option-card">
+                        <input type="radio" name="trainingMode" value="auto" id="trainingModeAuto" checked>
+                        <span>
+                            <strong>Датасет по умолчанию</strong><br>
+                            <small id="autoTrainingFileLabel">Будет использован найденный в проекте JSON-файл.</small>
+                        </span>
+                    </label>
+                    <label class="training-option-card">
+                        <input type="radio" name="trainingMode" value="manual" id="trainingModeManual">
+                        <span>
+                            <strong>Выбрать файл вручную</strong><br>
+                            <small>Поддерживается JSON с обучающими примерами.</small>
+                        </span>
+                    </label>
+                </div>
+
+                <div class="training-file-panel" id="trainingFilePanel">
+                    <button class="header-btn" id="trainingFileSelectBtn" type="button">
+                        <span class="btn-icon">📂</span>
+                        Выбрать файл
+                    </button>
+                    <div class="training-file-name" id="trainingFileName">Файл не выбран</div>
+                </div>
+
+                <button id="startTrainingBtn" class="process-btn">
+                    <span class="btn-icon">🚀</span>
+                    Запустить дообучение
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Скрытый input для загрузки файлов -->
+    <input type="file" id="fileInput" accept=".json,.csv" style="display: none;">
+    <input type="file" id="trainingFileInput" accept=".json,application/json" style="display: none;">
+
+    <!-- Уведомления -->
+    <div class="notifications-container" id="notificationsContainer"></div>
+
+    <!-- Подключение скриптов -->
+    <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
+    <script src="/static/js/utils.js"></script>
+    <script src="/static/js/storage.js"></script>
+    <script src="/static/js/notifications.js"></script>
+    <script src="/static/js/speechRecognition.js"></script>
+    <script src="/static/js/offlineAudioRecorder.js"></script>
+    <script src="/static/js/chat.js"></script>
+    <script src="/static/js/history.js"></script>
+    <script src="/static/js/dataProcessor.js"></script>
+    <script src="/static/js/map.js"></script>
+    <script src="/static/js/training.js"></script>
+    <script src="/static/js/app.js"></script>
+</body>
+</html>
