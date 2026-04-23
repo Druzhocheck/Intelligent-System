@@ -1,41 +1,80 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Генератор миссий</title>
+    <title>Панель управления | ИПМТ ДВО РАН</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css" />
     <link rel="stylesheet" href="/static/styles/main.css">
     <link rel="stylesheet" href="/static/styles/components.css">
     <link rel="stylesheet" href="/static/styles/responsive.css">
 </head>
 <body>
-    <!-- Верхняя панель управления -->
     <header class="header">
         <div class="header-content">
             <div class="header-left">
-                <h1 class="app-title">ИПМТ ДВО РАН</h1>
+                <div class="brand-block">
+                    <h1 class="app-title">ИПМТ ДВО РАН</h1>
+                </div>
             </div>
             <div class="header-right">
-                <button class="header-btn primary" id="loadBtn">
-                    <span class="btn-icon">📁</span>
-                    Загрузить
+                <button class="header-btn primary" id="loadBtn" title="Загрузить данные">
+                    <span class="btn-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                            <path d="M7 10l5 5 5-5"/>
+                            <path d="M12 15V3"/>
+                        </svg>
+                    </span>
+                    <span class="btn-label">Загрузить</span>
                 </button>
                 <button class="header-btn training-btn" id="trainingBtn" title="Дообучить модель">
-                    <span class="btn-icon">🧠</span>
-                    <span id="trainingBtnLabel">Дообучение</span>
+                    <span class="btn-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 2a3 3 0 0 0-3 3v1H7a2 2 0 0 0-2 2v3a4 4 0 0 0 4 4h1v2H8a2 2 0 0 0-2 2v3"/>
+                            <path d="M12 2a3 3 0 0 1 3 3v1h2a2 2 0 0 1 2 2v3a4 4 0 0 1-4 4h-1v2h2a2 2 0 0 1 2 2v3"/>
+                            <path d="M9 11h6"/>
+                            <path d="M12 8v6"/>
+                        </svg>
+                    </span>
+                    <span class="btn-label" id="trainingBtnLabel">Обучение</span>
                 </button>
                 <button class="header-btn" id="helpBtn" title="Справка">
-                    <span class="btn-icon">❓</span>
+                    <span class="btn-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="9"/>
+                            <path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/>
+                            <path d="M12 17h.01"/>
+                        </svg>
+                    </span>
+                    <span class="btn-label">Справка</span>
                 </button>
                 <button class="header-btn" id="settingsBtn" title="Настройки">
-                    <span class="btn-icon">⚙️</span>
+                    <span class="btn-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="3"/>
+                            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06A1.65 1.65 0 0 0 15 19.4a1.65 1.65 0 0 0-1 .6 1.65 1.65 0 0 1-2 0 1.65 1.65 0 0 0-1-.6 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-.6-1 1.65 1.65 0 0 1 0-2 1.65 1.65 0 0 0 .6-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-.6 1.65 1.65 0 0 1 2 0 1.65 1.65 0 0 0 1 .6 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.24.31.46.65.6 1 .14.35.22.72.22 1.1s-.08.75-.22 1.1c-.14.35-.36.69-.6 1Z"/>
+                        </svg>
+                    </span>
+                    <span class="btn-label">Настройки</span>
                 </button>
                 <button class="header-btn" id="exportBtn" title="Экспорт">
-                    <span class="btn-icon">💾</span>
+                    <span class="btn-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                            <path d="M17 8l-5-5-5 5"/>
+                            <path d="M12 3v12"/>
+                        </svg>
+                    </span>
+                    <span class="btn-label">Экспорт</span>
                 </button>
                 <button class="header-btn theme-toggle" id="themeToggle" title="Переключить тему">
-                    <span class="btn-icon">🌙</span>
+                    <span class="btn-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 3a6 6 0 1 0 9 9A9 9 0 1 1 12 3z"/>
+                        </svg>
+                    </span>
+                    <span class="btn-label">Тема</span>
                 </button>
             </div>
         </div>
@@ -43,26 +82,53 @@
 
     <!-- Основной контейнер -->
     <div class="main-container">
-        <!-- Левая боковая панель -->
         <aside class="sidebar">
-            <div class="sidebar-section">
-                <button class="dialog-btn" id="dialogBtn">
-                    <span class="btn-icon">💬</span>
-                    Диалог
-                </button>
-            </div>
-
-            <div class="sidebar-section">
-                <h3 class="section-title">История запросов</h3>
-                <div class="filter-group">
-                    <input type="radio" id="filterDay" name="historyFilter" value="day" checked>
-                    <label for="filterDay" class="filter-btn">День</label>
-                    
-                    <input type="radio" id="filterWeek" name="historyFilter" value="week">
-                    <label for="filterWeek" class="filter-btn">Неделя</label>
-                    
-                    <input type="radio" id="filterMonth" name="historyFilter" value="month">
-                    <label for="filterMonth" class="filter-btn">Месяц</label>
+            <div class="chat-overlay docked-chat" id="chatOverlay">
+                <div class="chat-window docked" id="chatWindow">
+                    <div class="chat-header">
+                        <div class="panel-title-group">
+                            <h3>Ассистент</h3>
+                        </div>
+                        <div class="chat-controls">
+                            <button class="mode-toggle-btn" id="audioModeToggle" title="Переключить между онлайн и офлайн распознаванием">
+                                <span class="mode-icon">СЕТЬ</span>
+                            </button>
+                            <button class="header-btn" id="clearHistoryChat" title="Очистить историю диалога">
+                                <span class="btn-icon" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M3 6h18"/>
+                                        <path d="M8 6V4h8v2"/>
+                                        <path d="M19 6l-1 14H6L5 6"/>
+                                        <path d="M10 11v6M14 11v6"/>
+                                    </svg>
+                                </span>
+                            </button>
+                            <button class="close-btn" id="closeChatBtn">×</button>
+                        </div>
+                    </div>
+                    <div class="chat-body">
+                        <div class="chat-messages" id="chatMessages">
+                            <div class="message system-message">
+                                <div class="message-avatar">ИИ</div>
+                                <div class="message-content">
+                                    <p>Добро пожаловать! Введите свой запрос.</p>
+                                    <span class="message-time">Сейчас</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="chat-input-container">
+                            <div class="chat-input-meta">
+                                <div class="voice-status" id="voiceStatus"></div>
+                            </div>
+                            <button id="voiceChatBtn" class="voice-btn" title="Говорить (выберите русский язык в браузере)">
+                                <img src="/img/mic.png" alt="Микрофон" class="chat-action-icon">
+                            </button>
+                            <input type="text" id="chatInput" placeholder="Введите ваше сообщение...">
+                            <button id="sendChatBtn" title="Отправить">
+                                <img src="/img/send.png" alt="Отправить" class="chat-action-icon">
+                            </button>
+                        </div>
+                    </div>
                 </div>
             </div>
         </aside>
@@ -70,11 +136,15 @@
         <!-- Основная рабочая область -->
         <main class="main-content">
             <div class="workspace">
-                <!-- Левая панель управления -->
                 <div class="control-panel">
                     <div class="input-section">
-                        <label for="inputData">Код на языке программирования подводных исследований:</label>
-                        <textarea id="inputData" placeholder="Код на универсальном языке..."></textarea>
+                        <div class="section-header">
+                            <div class="panel-title-group">
+                                <label for="inputData">Код на ЯППИ</label>
+                            </div>
+                            <button type="button" class="icon-action-btn" id="clearInputBtn" title="Очистить входной код">Очистить</button>
+                        </div>
+                        <textarea id="inputData" class="code-editor" placeholder="Введите код на языке программирования подводных исследований..."></textarea>
                     </div>
 
                     <div class="control-section">
@@ -82,97 +152,62 @@
                             <option value="coordinates">ММТ-3500</option>
                         </select>
                         <button id="processBtn" class="process-btn">
-                            <span class="btn-icon">📡</span>
-                            Транслировать
+                            <span class="btn-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M5 12h14"/>
+                                    <path d="m12 5 7 7-7 7"/>
+                                </svg>
+                            </span>
+                            Пуск
                         </button>
                     </div>
 
                     <div class="output-section">
-                        <label for="outputData">Код задания миссий:</label>
-                        <textarea id="outputData" readonly placeholder="Кода на языке аппарата..."></textarea>
+                        <div class="section-header">
+                            <div class="panel-title-group">
+                                <label for="outputData">Код миссии</label>
+                            </div>
+                            <button type="button" class="icon-action-btn" id="copyOutputBtn" title="Копировать код миссии">Копировать</button>
+                        </div>
+                        <textarea id="outputData" class="code-editor output-editor" readonly placeholder="Код на языке аппарата..."></textarea>
                     </div>
                 </div>
 
-                <!-- Правая панель карты -->
                 <div class="map-panel">
                     <div class="map-header">
-                        <h4>Схема маршрута</h4>
-                        <button class="save-map-btn" id="saveMapBtn">Сохранить</button>
+                        <div class="panel-title-group">
+                            <h4>Схема маршрута</h4>
+                        </div>
+                        <div class="map-header-actions">
+                            <button class="save-map-btn" id="saveMapBtn">Сохранить</button>
+                        </div>
                     </div>
                     <div id="map" class="map-content">
                     </div>
                     <div class="coords-info" id="coords-info">
-                        <div>Координаты: <span id="coordinates">Наведите курс на карту</span></div>
-                        <div>Маркеры: <span id="markersCount">0</span></div>
-                        <div id="lastDistances" style="margin-top:6px;font-size:12px;color:#333">—</div>
-                        <div style="margin-top:6px;">
-                            <input type="text" class="coords-input" id="coords-input" placeholder="Введите координаты (широта, долгота)">
-                            <button class="add-marker-btn" id="add-marker-btn">Добавить маркер</button>
+                        <div class="coords-grid">
+                            <div class="coords-row">
+                                <span class="coords-label">Координаты</span>
+                                <span id="coordinates">Наведите курсор на карту</span>
+                            </div>
+                            <div class="coords-row">
+                                <span class="coords-label">Маркеры</span>
+                                <span id="markersCount">0</span>
+                            </div>
+                            <div class="coords-row coords-row-wide">
+                                <span class="coords-label">Точки</span>
+                                <span id="lastDistances">—</span>
+                            </div>
+                        </div>
+                        <div class="coords-actions">
+                            <input type="text" class="coords-input" id="coords-input" placeholder="Координаты">
+                            <button class="add-marker-btn" id="add-marker-btn">Добавить</button>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <!-- Таблица истории -->
-            <div class="history-table-container" id="historyTable">
-                <div class="table-header">
-                    <h3>История запросов</h3>
-                    <button class="close-btn" id="closeHistoryBtn">×</button>
-                </div>
-                <div class="table-wrapper">
-                    <table class="history-table">
-                        <thead>
-                            <tr>
-                                <th>Время</th>
-                                <th>Запрос</th>
-                                <th>Код на ЯППИ</th>
-                                <th>Код миссии</th>
-                            </tr>
-                        </thead>
-                        <tbody id="historyTableBody">
-                        </tbody>
-                    </table>
-                </div>
-            </div>
         </main>
-    </div>
-
-    <!-- Диалоговое окно чата -->
-    <div class="chat-overlay" id="chatOverlay">
-        <div class="chat-window" id="chatWindow">
-            <div class="chat-header">
-                <h3>Системный диалог</h3>
-                <div class="chat-controls">
-                    <button class="mode-toggle-btn" id="audioModeToggle" title="Переключить между онлайн и офлайн распознаванием">
-                        <span class="mode-icon">🌐</span>
-                    </button>
-                    <button class="header-btn" id="clearHistoryChat" title="Очистить историю диалога">
-                        <span class="btn-icon">🗑️</span>
-                    </button>
-                    <button class="close-btn" id="closeChatBtn">×</button>
-                </div>
-            </div>
-            <div class="chat-body">
-                <div class="chat-messages" id="chatMessages">
-                    <div class="message system-message">
-                        <div class="message-avatar">🤖</div>
-                        <div class="message-content">
-                            <p>Добро пожаловать! Введите свой запрос.</p>
-                            <span class="message-time">Сейчас</span>
-                        </div>
-                    </div>
-                </div>
-                <div class="chat-input-container">
-                    <button id="voiceChatBtn" class="voice-btn" title="Говорить (выберите русский язык в браузере)">
-                        <span class="voice-icon">🎤</span>
-                        <span>Говорить</span>
-                    </button>
-                    <div class="voice-status" id="voiceStatus"></div>
-                    <input type="text" id="chatInput" placeholder="Введите ваше сообщение...">
-                    <button id="sendChatBtn">Отправить</button>
-                </div>
-            </div>
-        </div>
     </div>
 
     <!-- Модальное окно справки -->
@@ -188,8 +223,8 @@
                     <li><strong>Загрузка данных:</strong> Нажмите кнопку "Загрузить" для импорта JSON/CSV файлов</li>
                     <li><strong>Выбор типа:</strong> Выберите тип данных из выпадающего списка</li>
                     <li><strong>Обработка:</strong> Нажмите "Транслировать" для обработки данных</li>
-                    <li><strong>История:</strong> Используйте фильтры для просмотра истории запросов</li>
-                    <li><strong>Диалог:</strong> Откройте чат для получения помощи</li>
+                    <li><strong>Карта:</strong> Добавляйте маркеры на карту кликом или вводом координат</li>
+                    <li><strong>Диалог:</strong> Используйте левую панель для запросов и голосового ввода</li>
                 </ol>
                 <h4>Поддерживаемые форматы:</h4>
                 <ul>
@@ -294,18 +329,38 @@
     <!-- Уведомления -->
     <div class="notifications-container" id="notificationsContainer"></div>
 
-    <!-- Подключение скриптов -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const inputData = document.getElementById('inputData');
+            const outputData = document.getElementById('outputData');
+            const clearInputBtn = document.getElementById('clearInputBtn');
+            const copyOutputBtn = document.getElementById('copyOutputBtn');
+            if (clearInputBtn && inputData) {
+                clearInputBtn.addEventListener('click', () => {
+                    inputData.value = '';
+                    inputData.focus();
+                });
+            }
+
+            if (copyOutputBtn && outputData && navigator.clipboard) {
+                copyOutputBtn.addEventListener('click', async () => {
+                    if (!outputData.value.trim()) return;
+                    try {
+                        await navigator.clipboard.writeText(outputData.value);
+                        copyOutputBtn.textContent = 'Скопировано';
+                        window.setTimeout(() => {
+                            copyOutputBtn.textContent = 'Копировать';
+                        }, 1200);
+                    } catch (error) {
+                        console.warn('Ошибка копирования результата', error);
+                    }
+                });
+            }
+
+        });
+    </script>
+
     <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
-    <script src="/static/js/utils.js"></script>
-    <script src="/static/js/storage.js"></script>
-    <script src="/static/js/notifications.js"></script>
-    <script src="/static/js/speechRecognition.js"></script>
-    <script src="/static/js/offlineAudioRecorder.js"></script>
-    <script src="/static/js/chat.js"></script>
-    <script src="/static/js/history.js"></script>
-    <script src="/static/js/dataProcessor.js"></script>
-    <script src="/static/js/map.js"></script>
-    <script src="/static/js/training.js"></script>
-    <script src="/static/js/app.js"></script>
+    <script src="/static/js/bundle.js"></script>
 </body>
 </html>

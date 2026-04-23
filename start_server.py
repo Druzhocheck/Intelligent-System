@@ -6,7 +6,6 @@ import os
 import subprocess
 
 def check_dependencies():
-    """Проверяет наличие критичных пакетов для старта веб-сервера."""
     print("[INFO] Быстрая проверка критичных пакетов...")
     missing = []
 
@@ -31,13 +30,52 @@ def check_dependencies():
 def check_cuda():
     """Проверяет доступность CUDA"""
     try:
-        import torch
-        if torch.cuda.is_available():
-            print(f"[INFO] CUDA доступна. Устройство: {torch.cuda.get_device_name(0)}")
-            print(f"[INFO] CUDA версия: {torch.version.cuda}")
+        cuda_check_code = (
+            "import json\n"
+            "try:\n"
+            "    import torch\n"
+            "    available = bool(torch.cuda.is_available())\n"
+            "    payload = {\n"
+            "        'ok': True,\n"
+            "        'available': available,\n"
+            "        'device': torch.cuda.get_device_name(0) if available else None,\n"
+            "        'cuda_version': getattr(torch.version, 'cuda', None),\n"
+            "    }\n"
+            "except Exception as e:\n"
+            "    payload = {'ok': False, 'error': str(e)}\n"
+            "print(json.dumps(payload, ensure_ascii=False))\n"
+        )
+
+        result = subprocess.run(
+            [sys.executable, "-c", cuda_check_code],
+            capture_output=True,
+            text=True,
+            timeout=12,
+            check=False,
+        )
+
+        output = (result.stdout or "").strip()
+        if not output:
+            print("[WARNING] Проверка CUDA не вернула результат. Пропускаем.")
+            return
+
+        import json
+        data = json.loads(output)
+
+        if not data.get("ok", False):
+            print(f"[WARNING] CUDA проверка завершилась с ошибкой: {data.get('error', 'неизвестно')}")
+            print("[INFO] Продолжаем запуск на CPU")
+            return
+
+        if data.get("available"):
+            print(f"[INFO] CUDA доступна. Устройство: {data.get('device')}")
+            print(f"[INFO] CUDA версия: {data.get('cuda_version')}")
         else:
             print("[WARNING] CUDA недоступна. Модель будет работать на CPU (медленно).")
             print("[INFO] Для ускорения установите CUDA и соответствующую версию PyTorch")
+    except subprocess.TimeoutExpired:
+        print("[WARNING] Проверка CUDA превысила лимит времени и была пропущена.")
+        print("[INFO] Продолжаем запуск на CPU")
     except Exception as e:
         print(f"[ERROR] Ошибка проверки CUDA: {e}")
 

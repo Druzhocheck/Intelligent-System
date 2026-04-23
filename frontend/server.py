@@ -1,11 +1,13 @@
 from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
+from werkzeug.exceptions import HTTPException
 import threading
 import sys
 import os
 import traceback
 import tempfile
 import json
+import subprocess
 from datetime import datetime
 import gc
 
@@ -49,6 +51,33 @@ app = Flask(
     template_folder=TEMPLATES_DIR,
 )
 CORS(app)
+
+
+@app.errorhandler(Exception)
+def handle_unexpected_error(error):
+    """
+    Гарантирует JSON-ответы для API даже при необработанных исключениях.
+    Это предотвращает фронтенд-ошибку вида:
+    Unexpected token '<', "<!doctype ..." is not valid JSON
+    """
+    if request.path.startswith('/api/'):
+        if isinstance(error, HTTPException):
+            code = error.code or 500
+            message = error.description or str(error)
+        else:
+            code = 500
+            message = str(error)
+            traceback.print_exc()
+
+        return jsonify({
+            'status': 'error',
+            'message': message,
+            'path': request.path,
+            'code': code,
+        }), code
+
+    # Для не-API роутов оставляем стандартное поведение Flask.
+    raise error
 
 inference = None
 audio_processor = None
@@ -290,6 +319,12 @@ def init_model_background():
     global inference, initializing, init_error
     try:
         print('[INFO] Начинается инициализация модели...')
+        ok, preflight_message = _torch_import_preflight(timeout_seconds=20)
+        if not ok:
+            init_error = preflight_message
+            print(f'[ERROR] {preflight_message}')
+            return
+
         from llm.model_inference import ModelInference
         m = ModelInference()
         m.initialize()
@@ -302,6 +337,71 @@ def init_model_background():
         traceback.print_exc()
     finally:
         initializing = False
+
+
+def _torch_import_preflight(timeout_seconds: int = 20):
+    """
+    Быстрый sanity-check перед инициализацией модели.
+    Если импорт torch зависает, сразу возвращаем ошибку,
+    чтобы фронтенд не висел бесконечно в статусе "initializing".
+    """
+    code = (
+        "import json\n"
+        "import torch\n"
+        "print(json.dumps({'ok': True, 'torch_version': getattr(torch, '__version__', 'unknown'), "
+        "'cuda_available': bool(torch.cuda.is_available())}, ensure_ascii=False))\n"
+    )
+    try:
+        result = subprocess.run(
+            [sys.executable, "-u", "-c", code],
+            capture_output=True,
+            text=True,
+            timeout=timeout_seconds,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return (
+            False,
+            "PyTorch не отвечает при импорте (timeout). Проверьте установку torch/CUDA-драйвера "
+            "или переустановите CPU-сборку torch.",
+        )
+    except Exception as e:
+        return False, f"Ошибка preflight проверки PyTorch: {e}"
+
+    stdout = (result.stdout or "").strip()
+    stderr = (result.stderr or "").strip()
+    if result.returncode != 0:
+        details = stderr or stdout or f"код {result.returncode}"
+        return False, f"PyTorch preflight завершился ошибкой: {details}"
+
+    if not stdout:
+        return False, "PyTorch preflight не вернул данных (пустой stdout)."
+
+    try:
+        payload = json.loads(stdout)
+        print(
+            f"[INFO] PyTorch preflight: torch={payload.get('torch_version')}, "
+            f"cuda={payload.get('cuda_available')}"
+        )
+    except Exception:
+        print(f"[INFO] PyTorch preflight raw output: {stdout}")
+
+    return True, "ok"
+
+
+def start_audio_processor_background():
+    """Безопасно запускает фоновую инициализацию Whisper только один раз."""
+    global audio_initializing, audio_init_error
+
+    with audio_lock:
+        if audio_processor is not None or audio_initializing:
+            return False
+        audio_initializing = True
+        audio_init_error = None
+
+    thread = threading.Thread(target=init_audio_processor_background, daemon=True)
+    thread.start()
+    return True
 
 
 def init_audio_processor_background():
@@ -318,12 +418,12 @@ def init_audio_processor_background():
             audio_processor = processor
         
         info = processor.get_model_info()
-        print(f'[SUCCESS] ✅ Обработчик аудио инициализирован: {info}')
+        print(f'[SUCCESS] Обработчик аудио инициализирован: {info}')
         audio_init_error = None
         
     except ImportError as e:
         error_msg = f'Whisper не установлен. Установите: pip install openai-whisper librosa soundfile'
-        print(f'[ERROR] ❌ {error_msg}')
+        print(f'[ERROR] {error_msg}')
         print(f'[ERROR] Детали: {str(e)}')
         audio_init_error = error_msg
         with audio_lock:
@@ -331,13 +431,29 @@ def init_audio_processor_background():
             
     except Exception as e:
         error_msg = str(e)
-        print(f'[ERROR] ❌ Ошибка инициализации обработчика аудио: {error_msg}')
-        traceback.print_exc()
+        print(f'[WARNING] Обработчик аудио (Whisper) недоступен: {error_msg}')
+        if os.getenv('DEBUG_AUDIO', '').strip() in ('1', 'true', 'yes'):
+            traceback.print_exc()
         audio_init_error = error_msg
         with audio_lock:
             audio_processor = None
     finally:
         audio_initializing = False
+
+
+def init_startup_services_background():
+    """
+    Последовательно инициализирует тяжёлые сервисы.
+
+    На Windows + CUDA параллельный старт LLM и Whisper может приводить
+    к нативному падению процесса (0xC0000005 / 3221225477), поэтому
+    инициализируем их строго по очереди.
+    """
+    try:
+        init_model_background()
+    finally:
+        print('[INFO] Запуск инициализации обработчика аудио (Whisper) после загрузки LLM...')
+        init_audio_processor_background()
 
 
 @app.route('/api/init', methods=['POST'])
@@ -358,6 +474,23 @@ def api_init():
     t = threading.Thread(target=init_model_background, daemon=True)
     t.start()
     return jsonify({'status': 'initializing', 'message': 'Инициализация начата. Это может занять несколько минут.'})
+
+
+@app.route('/api/model-status', methods=['GET'])
+def api_model_status():
+    """Возвращает текущий статус инициализации LLM модели для UI-поллинга."""
+    global inference, initializing, init_error
+
+    if inference is not None:
+        return jsonify({'status': 'ready', 'message': 'Модель готова к работе'})
+
+    if initializing:
+        return jsonify({'status': 'initializing', 'message': 'Модель инициализируется. Подождите...'})
+
+    if init_error:
+        return jsonify({'status': 'error', 'message': f'Ошибка инициализации модели: {init_error}'})
+
+    return jsonify({'status': 'not_ready', 'message': 'Модель не инициализирована'})
 
 
 @app.route('/api/chat', methods=['POST'])
@@ -493,40 +626,52 @@ def api_clear():
     print('[API] Получен запрос на очистку истории')
     
     with inference_lock:
+        # Если модель еще не инициализирована, считаем, что очищать нечего.
         if inference is None:
-            print('[API] Ошибка: модель не инициализирована')
+            print('[API] Модель еще не инициализирована, история уже пуста')
             return jsonify({
-                'status': 'error',
-                'message': 'Модель не инициализирована'
-            }), 503
-        
+                'status': 'ok',
+                'message': 'История уже пуста'
+            })
+
         try:
-            # Проверяем что история существует
-            if inference.history is None:
-                print('[API] Ошибка: история не инициализирована (None)')
+            history_obj = getattr(inference, 'history', None)
+            if history_obj is None:
+                print('[API] История отсутствует, очищать нечего')
                 return jsonify({
-                    'status': 'error',
-                    'message': 'История не инициализирована'
-                }), 500
-            
-            # Очищаем историю
-            print(f'[API] Очистка истории из {len(inference.history.history)} записей')
-            inference.history.clear()
-            
-            print('[SYSTEM] История диалога успешно очищена через API')
+                    'status': 'ok',
+                    'message': 'История уже пуста'
+                })
+
+            cleared_items = None
+            nested_history = getattr(history_obj, 'history', None)
+            if isinstance(nested_history, list):
+                cleared_items = len(nested_history)
+
+            if hasattr(history_obj, 'clear'):
+                history_obj.clear()
+            elif isinstance(history_obj, list):
+                cleared_items = len(history_obj)
+                history_obj.clear()
+            elif isinstance(nested_history, list):
+                nested_history.clear()
+            else:
+                print('[API] Неизвестный формат истории, пропускаем очистку')
+                return jsonify({
+                    'status': 'ok',
+                    'message': 'История уже пуста'
+                })
+
+            if cleared_items is None:
+                print('[SYSTEM] История диалога очищена через API')
+            else:
+                print(f'[SYSTEM] История диалога очищена через API, записей: {cleared_items}')
+
             return jsonify({
                 'status': 'ok',
                 'message': 'История диалога успешно очищена'
             })
-            
-        except AttributeError as e:
-            error_msg = f'История не имеет метода clear(): {str(e)}'
-            print(f'[API] {error_msg}')
-            return jsonify({
-                'status': 'error',
-                'message': error_msg
-            }), 500
-            
+
         except Exception as e:
             error_msg = str(e)
             print(f'[ERROR] Ошибка при очистке истории: {error_msg}')
@@ -686,7 +831,16 @@ def api_recognize_audio():
 def api_audio_status():
     """Проверяет статус обработчика аудио"""
     global audio_processor, audio_initializing, audio_init_error
-    
+
+    if audio_processor is None and not audio_initializing and not audio_init_error:
+        started = start_audio_processor_background()
+        if started:
+            return jsonify({
+                'status': 'initializing',
+                'message': 'Инициализация модели Whisper запущена',
+                'details': 'Подождите 1-3 минуты и повторите попытку',
+            }), 200
+
     if audio_initializing:
         return jsonify({
             'status': 'initializing',
@@ -944,18 +1098,13 @@ if __name__ == '__main__':
     print('Откройте браузер и перейдите по адресу: http://127.0.0.1:5000')
     print('='*60)
     
-    # Автоинициализация модели при запуске сервера
+    # Автоинициализация тяжёлых компонентов строго по очереди.
     print('[INFO] Запуск автоматической инициализации модели в фоне...')
+    print('[INFO] Whisper будет инициализирован после завершения загрузки LLM')
     initializing = True
-    init_thread = threading.Thread(target=init_model_background, daemon=True)
-    init_thread.start()
-    
-    # Инициализация обработчика аудио (Whisper) в фоне
-    print('[INFO] Запуск инициализации обработчика аудио (Whisper) в фоне...')
-    print('[INFO] Это может занять 1-2 минуты при первом запуске...')
     audio_initializing = True
-    audio_thread = threading.Thread(target=init_audio_processor_background, daemon=True)
-    audio_thread.start()
-    
+    init_thread = threading.Thread(target=init_startup_services_background, daemon=True)
+    init_thread.start()
+
     app.run(host='0.0.0.0', port=5000, debug=False, threaded=True)
 

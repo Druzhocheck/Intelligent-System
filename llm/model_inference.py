@@ -263,10 +263,17 @@ class ModelInference:
             if self.tokenizer is None or self.model is None:
                 raise RuntimeError("Не удалось загрузить модель или токенизатор")
             
-            # Загружаем RAG базу
-            print("[INFO] Загрузка RAG документов...")
-            rag_loader = RAGDocumentLoader(Config.RAG_DIR)
-            self.rag_db = rag_loader.load()
+            # На Windows стек sentence-transformers/datasets/pyarrow
+            # может падать нативно. Для стабильного рантайма по умолчанию
+            # пропускаем RAG, если пользователь явно не форсирует его.
+            force_rag_runtime = os.getenv("FORCE_RAG_RUNTIME", "").strip().lower() in {"1", "true", "yes"}
+            if os.name == "nt" and not force_rag_runtime:
+                print("[WARNING] Windows detected: RAG disabled in runtime for stability. Set FORCE_RAG_RUNTIME=1 to override.")
+                self.rag_db = None
+            else:
+                print("[INFO] Загрузка RAG документов...")
+                rag_loader = RAGDocumentLoader(Config.RAG_DIR)
+                self.rag_db = rag_loader.load()
             
             # Инициализируем историю и генератор
             print("[INFO] Инициализация компонентов...")

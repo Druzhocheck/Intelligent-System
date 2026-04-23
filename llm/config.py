@@ -78,9 +78,10 @@ class Config:
     EMBEDDINGS_LOCAL_FILES_ONLY = os.getenv('EMBEDDINGS_LOCAL_FILES_ONLY', '1') == '1'
     RAG_INDEX_DIR = os.path.join(NLP_DIR, "models", "rag_index")
 
-    # Whisper
+    # Whisper (по умолчанию разрешена однократная загрузка при отсутствии локального .pt;
+    # для строго офлайн: WHISPER_ALLOW_DOWNLOAD=0 и заранее: python llm/tools/download_models.py --whisper-only)
     WHISPER_CACHE_DIR = os.path.join(NLP_DIR, "models", "whisper")
-    WHISPER_ALLOW_DOWNLOAD = os.getenv('WHISPER_ALLOW_DOWNLOAD', '0') == '1'
+    WHISPER_ALLOW_DOWNLOAD = os.getenv('WHISPER_ALLOW_DOWNLOAD', '1') == '1'
     
     # Huggingface токен
     HF_TOKEN = os.getenv('HF_TOKEN', '').strip()

@@ -15,6 +15,18 @@ warnings.filterwarnings('ignore')
 
 logger = logging.getLogger(__name__)
 
+# Нижняя граница размера .pt по имени (неполная загрузка даёт «failed finding central directory»).
+_MIN_WHISPER_CHECKPOINT_BYTES = {
+    "tiny": 65_000_000,
+    "base": 115_000_000,
+    "small": 380_000_000,
+    "medium": 1_200_000_000,
+    "large": 2_400_000_000,
+    "large-v1": 2_400_000_000,
+    "large-v2": 2_400_000_000,
+    "large-v3": 2_400_000_000,
+}
+
 # Попытаемся импортировать Whisper, если недоступен - вернём ошибку
 try:
     import whisper
@@ -68,25 +80,28 @@ class AudioProcessor:
             os.makedirs(self.download_root, exist_ok=True)
             logger.info(f'[WHISPER] Загрузка модели {self.model_size} на {self.device}...')
 
-            checkpoint_path = self._get_local_checkpoint_path()
-            if checkpoint_path:
-                self.model = whisper.load_model(
-                    checkpoint_path,
-                    device=self.device,
-                    download_root=self.download_root,
-                )
-            elif Config.WHISPER_ALLOW_DOWNLOAD:
-                logger.warning('[WHISPER] Локальный checkpoint не найден, разрешена загрузка из сети')
-                self.model = whisper.load_model(
-                    self.model_size,
-                    device=self.device,
-                    download_root=self.download_root,
-                )
-            else:
-                raise RuntimeError(
-                    f"Локальная Whisper модель '{self.model_size}' не найдена в {self.download_root}. "
-                    "Предзагрузите ее заранее или включите WHISPER_ALLOW_DOWNLOAD=1."
-                )
+            last_error = None
+            for attempt in range(2):
+                try:
+                    self.model = self._load_whisper_weights()
+                    break
+                except Exception as e:
+                    last_error = e
+                    if (
+                        attempt == 0
+                        and Config.WHISPER_ALLOW_DOWNLOAD
+                        and self._is_whisper_checkpoint_corrupt_error(e)
+                        and not os.path.isfile(self.model_size)
+                    ):
+                        self._unlink_expected_whisper_checkpoint()
+                        logger.warning(
+                            '[WHISPER] Повреждённый или неполный checkpoint в кеше; повторная загрузка…'
+                        )
+                        continue
+                    self.is_initialized = False
+                    raise
+            if self.model is None and last_error is not None:
+                raise last_error
 
             self.is_initialized = True
             logger.info('[WHISPER] Модель успешно загружена')
@@ -94,6 +109,73 @@ class AudioProcessor:
             logger.error(f'[WHISPER] Ошибка загрузки модели: {e}')
             self.is_initialized = False
             raise
+
+    def _expected_whisper_checkpoint_path(self):
+        """Путь к .pt для текущего model_size в download_root (или None)."""
+        if os.path.isfile(self.model_size):
+            return os.path.abspath(self.model_size)
+        model_registry = getattr(whisper, '_MODELS', {})
+        model_url = model_registry.get(self.model_size)
+        if not model_url:
+            return None
+        checkpoint_name = os.path.basename(model_url)
+        return os.path.join(self.download_root, checkpoint_name)
+
+    @staticmethod
+    def _is_whisper_checkpoint_corrupt_error(err: BaseException) -> bool:
+        msg = str(err).lower()
+        markers = (
+            "central directory",
+            "zip archive",
+            "pytorchstreamreader",
+            "invalid header",
+            "failed finding central directory",
+        )
+        return any(m in msg for m in markers)
+
+    def _unlink_expected_whisper_checkpoint(self) -> bool:
+        """Удаляет ожидаемый .pt только в download_root (не трогает путь, переданный пользователем)."""
+        if os.path.isfile(self.model_size):
+            return False
+        path = self._expected_whisper_checkpoint_path()
+        if not path or not os.path.isfile(path):
+            return False
+        root = os.path.normcase(os.path.abspath(self.download_root))
+        p = os.path.normcase(os.path.abspath(path))
+        if not p.startswith(root + os.sep) and p != root:
+            return False
+        try:
+            os.remove(path)
+            return True
+        except OSError as e:
+            logger.warning(f'[WHISPER] Не удалось удалить checkpoint: {e}')
+            return False
+
+    def _min_bytes_for_whisper(self) -> int:
+        return _MIN_WHISPER_CHECKPOINT_BYTES.get(self.model_size, 50_000_000)
+
+    def _load_whisper_weights(self):
+        """Одна попытка загрузки весов (локально или с URL)."""
+        checkpoint_path = self._get_local_checkpoint_path()
+        if checkpoint_path:
+            return whisper.load_model(
+                checkpoint_path,
+                device=self.device,
+                download_root=self.download_root,
+            )
+        if Config.WHISPER_ALLOW_DOWNLOAD:
+            logger.warning('[WHISPER] Локальный checkpoint не найден, разрешена загрузка из сети')
+            return whisper.load_model(
+                self.model_size,
+                device=self.device,
+                download_root=self.download_root,
+            )
+        raise RuntimeError(
+            f"Локальная Whisper модель '{self.model_size}' не найдена в {self.download_root}. "
+            "Варианты: (1) один раз с интернетом: "
+            f"python llm/tools/download_models.py --whisper-only --whisper-size {self.model_size} "
+            "(2) или установите WHISPER_ALLOW_DOWNLOAD=1 и перезапустите сервер (если загрузка была отключена)."
+        )
 
     def _get_local_checkpoint_path(self):
         """Ищет локальный Whisper checkpoint, чтобы не зависеть от интернета."""
@@ -107,7 +189,24 @@ class AudioProcessor:
 
         checkpoint_name = os.path.basename(model_url)
         checkpoint_path = os.path.join(self.download_root, checkpoint_name)
-        return checkpoint_path if os.path.isfile(checkpoint_path) else None
+        if not os.path.isfile(checkpoint_path):
+            return None
+        try:
+            size = os.path.getsize(checkpoint_path)
+        except OSError:
+            return None
+        min_b = self._min_bytes_for_whisper()
+        if size < min_b:
+            logger.warning(
+                f'[WHISPER] Файл {checkpoint_name} подозрительно мал ({size} < {min_b} байт) — '
+                "вероятно оборванная загрузка; удаляем."
+            )
+            try:
+                os.remove(checkpoint_path)
+            except OSError as e:
+                logger.warning(f'[WHISPER] Не удалось удалить неполный файл: {e}')
+            return None
+        return checkpoint_path
     
     def transcribe_audio_file(self, file_path, verbose=False):
         """

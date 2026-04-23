@@ -1,17 +1,20 @@
 """
 Модуль для работы с загрузкой и обработкой данных.
 """
+import glob
 import hashlib
 import json
 import os
 from abc import ABC, abstractmethod
-from typing import Optional, List, Dict, Any
-from datasets import Dataset
+from typing import Optional, List, Dict, Any, TYPE_CHECKING
 from langchain_community.document_loaders import DirectoryLoader, TextLoader
 from langchain_text_splitters import CharacterTextSplitter
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_community.vectorstores import FAISS
 from llm.config import Config
+
+if TYPE_CHECKING:
+    from datasets import Dataset
 
 
 class DataProcessor(ABC):
@@ -31,8 +34,10 @@ class LocalDatasetLoader(DataProcessor):
         self.system_prompt = system_prompt
         self.tokenizer = tokenizer
     
-    def load(self) -> Dataset:
+    def load(self) -> "Dataset":
         """Загружает и форматирует датасет"""
+        from datasets import Dataset
+
         with open(self.file_path, 'r', encoding='utf-8') as f:
             data = json.load(f)
         
@@ -81,7 +86,53 @@ class RAGDocumentLoader(DataProcessor):
         self.chunk_size = chunk_size
         self.chunk_overlap = chunk_overlap
         self.index_dir = Config.RAG_INDEX_DIR
-    
+
+    @staticmethod
+    def _local_embeddings_ready() -> bool:
+        """True, если в EMBEDDINGS_MODEL_DIR лежит сохранённая sentence-transformers модель."""
+        d = Config.EMBEDDINGS_MODEL_DIR
+        if not os.path.isdir(d):
+            return False
+        if os.path.isfile(os.path.join(d, "config.json")):
+            return True
+        if glob.glob(os.path.join(d, "*.safetensors")):
+            return True
+        if os.path.isfile(os.path.join(d, "pytorch_model.bin")):
+            return True
+        return False
+
+    def _build_huggingface_embeddings(self):
+        """
+        HuggingFaceEmbeddings: при готовом локальном каталоге — только с диска;
+        иначе — id на HF с local_files_only=False (иначе без кеша и без сети ошибка).
+        """
+        ready = self._local_embeddings_ready()
+        if Config.HF_HUB_OFFLINE and not ready:
+            raise RuntimeError(
+                "HF_HUB_OFFLINE=1, но локальная модель embeddings не найдена. "
+                "Выполните один раз с сетью:\n"
+                f"  python llm/tools/download_models.py --embeddings-only\n"
+                f"Ожидается каталог: {Config.EMBEDDINGS_MODEL_DIR}"
+            )
+        if not ready and Config.EMBEDDINGS_LOCAL_FILES_ONLY and not Config.HF_HUB_OFFLINE:
+            print(
+                "[WARNING] Локальный каталог embeddings пуст или неполный; "
+                "разрешена однократная загрузка с Hugging Face "
+                f"(после завершения см. {Config.EMBEDDINGS_MODEL_DIR})."
+            )
+        model_name = Config.EMBEDDINGS_MODEL_DIR if ready else Config.EMBEDDINGS_MODEL
+        # Локальный путь — не ходим в сеть; HF id без готового кеша — нужен hub.
+        local_files_only = ready
+        return HuggingFaceEmbeddings(
+            model_name=model_name,
+            cache_folder=Config.EMBEDDINGS_CACHE_FOLDER,
+            model_kwargs={
+                "device": "cpu",
+                "trust_remote_code": False,
+                "local_files_only": local_files_only,
+            },
+        )
+
     def load(self) -> Optional[FAISS]:
         """Загружает документы и создаёт FAISS индекс"""
         if not os.path.exists(self.rag_dir):
@@ -137,22 +188,14 @@ class RAGDocumentLoader(DataProcessor):
     
     def _create_faiss_index(self, texts: List) -> FAISS:
         """Создаёт FAISS индекс из текстов"""
-        embeddings = HuggingFaceEmbeddings(
-            model_name=self._get_embeddings_model_name(),
-            cache_folder=Config.EMBEDDINGS_CACHE_FOLDER,
-            model_kwargs={
-                "device": "cpu",
-                "trust_remote_code": False,
-                "local_files_only": Config.EMBEDDINGS_LOCAL_FILES_ONLY,
-            },
-        )
+        embeddings = self._build_huggingface_embeddings()
         db = FAISS.from_documents(texts, embeddings)
         print("[SUCCESS] FAISS индекс успешно создан")
         return db
 
     def _get_embeddings_model_name(self) -> str:
-        """Возвращает локальный путь к модели embeddings, если он подготовлен заранее."""
-        if os.path.isdir(Config.EMBEDDINGS_MODEL_DIR):
+        """Имя/путь модели для сигнатуры кеша FAISS (совпадает с выбором в _build_huggingface_embeddings)."""
+        if self._local_embeddings_ready():
             return Config.EMBEDDINGS_MODEL_DIR
         return Config.EMBEDDINGS_MODEL
 
@@ -191,15 +234,7 @@ class RAGDocumentLoader(DataProcessor):
             return None
 
         try:
-            embeddings = HuggingFaceEmbeddings(
-                model_name=self._get_embeddings_model_name(),
-                cache_folder=Config.EMBEDDINGS_CACHE_FOLDER,
-                model_kwargs={
-                    "device": "cpu",
-                    "trust_remote_code": False,
-                    "local_files_only": Config.EMBEDDINGS_LOCAL_FILES_ONLY,
-                },
-            )
+            embeddings = self._build_huggingface_embeddings()
             db = FAISS.load_local(
                 self.index_dir,
                 embeddings,

@@ -76,6 +76,10 @@ class LlamaModelLoader(ModelLoader):
         return tokenizer
     
     def _load_model_with_quantization(self) -> AutoModelForCausalLM:
+        if os.name == "nt":
+            print("[WARNING] Windows detected: безопасная загрузка без bitsandbytes quantization")
+            return self._load_model_without_quantization()
+
         if not torch.cuda.is_available():
             print("[INFO] CUDA недоступна, quantization для обучения пропущена")
             return self._load_model_without_quantization()
@@ -118,9 +122,19 @@ class LlamaModelLoader(ModelLoader):
             print("[SUCCESS] Модель загружена на CPU без quantization")
             return model
     
+    @staticmethod
+    def _needs_kbit_training_prep(model: AutoModelForCausalLM) -> bool:
+        """prepare_model_for_kbit_training только для 4/8-bit (bitsandbytes). Для FP16 на GPU
+        вызов гоняет часть весов в float32 и легко даёт CUDA OOM."""
+        return bool(
+            getattr(model, "is_loaded_in_4bit", False)
+            or getattr(model, "is_loaded_in_8bit", False)
+        )
+
     def _apply_lora(self, model: AutoModelForCausalLM) -> AutoModelForCausalLM:
         """Применяет LoRA к модели"""
-        model = prepare_model_for_kbit_training(model)
+        if self._needs_kbit_training_prep(model):
+            model = prepare_model_for_kbit_training(model)
         
         target_modules = self._find_linear_layer_names(model)
         
@@ -190,11 +204,42 @@ class ModelRepository:
     def __init__(self, model_dir: str, model_name: str):
         self.model_dir = model_dir
         self.model_name = model_name
-        self.device = "cuda" if torch.cuda.is_available() else "cpu"
+        force_cuda = os.getenv("FORCE_CUDA_INFERENCE", "").strip().lower() in {"1", "true", "yes"}
+        if os.name == "nt" and torch.cuda.is_available() and not force_cuda:
+            print("[WARNING] Windows detected: inference model will use CPU for stability. Set FORCE_CUDA_INFERENCE=1 to override.")
+            self.device = "cpu"
+        else:
+            self.device = "cuda" if torch.cuda.is_available() else "cpu"
+
+    @staticmethod
+    def _load_standard_model(model_path: str, device: str) -> AutoModelForCausalLM:
+        model = AutoModelForCausalLM.from_pretrained(
+            model_path,
+            dtype=torch.float16 if device == "cuda" else torch.float32,
+            low_cpu_mem_usage=True,
+            cache_dir=Config.HF_HOME,
+            trust_remote_code=True,
+            local_files_only=True,
+        )
+        return model.to(device) if device == "cuda" else model.to("cpu")
+
+    def _local_model_files_ready(self) -> bool:
+        if not os.path.isdir(self.model_dir):
+            return False
+        has_config = os.path.isfile(os.path.join(self.model_dir, "config.json"))
+        has_tokenizer = any(
+            os.path.isfile(os.path.join(self.model_dir, name))
+            for name in ("tokenizer.json", "tokenizer.model", "tokenizer_config.json")
+        )
+        has_weights = any(
+            name.endswith(".safetensors") or name.endswith(".bin")
+            for name in os.listdir(self.model_dir)
+        )
+        return has_config and has_tokenizer and has_weights
     
     def model_exists(self) -> bool:
-        """Проверяет, существует ли обученная модель"""
-        return os.path.exists(self.model_dir)
+        """Проверяет, существует ли локально сохранённая модель в папке model_dir."""
+        return self._local_model_files_ready()
     
     def load_trained_model(self) -> Optional[Tuple[AutoTokenizer, AutoModelForCausalLM, str]]:
         if not self.model_exists():
@@ -207,7 +252,7 @@ class ModelRepository:
                 local_files_only=True,
             )
             
-            if self.device == "cuda":
+            if self.device == "cuda" and os.name != "nt":
                 bnb_config = BitsAndBytesConfig(
                     load_in_4bit=True,
                     bnb_4bit_quant_type="nf4",
@@ -228,23 +273,31 @@ class ModelRepository:
                 )
                 print(f"[SUCCESS] Обученная модель загружена на {self.device} с 4-bit quantization!")
             else:
-                # Для CPU - обычная загрузка
-                model = AutoModelForCausalLM.from_pretrained(
-                    self.model_dir,
-                    dtype=torch.float32,
-                    low_cpu_mem_usage=True,
-                    cache_dir=Config.HF_HOME,
-                    trust_remote_code=True,
-                    local_files_only=True,
-                )
-                model = model.to("cpu")
-                print(f"[SUCCESS] Обученная модель загружена на {self.device}!")
+                if self.device == "cuda" and os.name == "nt":
+                    print("[WARNING] Windows detected: обученная модель будет загружена без 4-bit quantization")
+                model = self._load_standard_model(self.model_dir, self.device)
+                precision = "FP16" if self.device == "cuda" else "FP32"
+                print(f"[SUCCESS] Обученная модель загружена на {self.device} ({precision})!")
             
             return tokenizer, model, self.device
         except Exception as e:
             print(f"[WARNING] Ошибка загрузки обученной модели: {e}")
             import traceback
             traceback.print_exc()
+            if self.device == "cuda":
+                try:
+                    print("[INFO] Повторная попытка загрузки обученной модели на CPU...")
+                    tokenizer = LlamaModelLoader._load_tokenizer_compat(
+                        self.model_dir,
+                        trust_remote_code=True,
+                        local_files_only=True,
+                    )
+                    model = self._load_standard_model(self.model_dir, "cpu")
+                    print("[SUCCESS] Обученная модель загружена на CPU")
+                    return tokenizer, model, "cpu"
+                except Exception as cpu_error:
+                    print(f"[ERROR] Ошибка загрузки обученной модели на CPU: {cpu_error}")
+                    traceback.print_exc()
             return None
     
     def get_or_load_model(self) -> Tuple[AutoTokenizer, AutoModelForCausalLM, str]:
